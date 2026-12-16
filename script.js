@@ -746,6 +746,7 @@ const ACTIONS = {
   /* savings */
   "sav-add": (el, row) => {
     const it = row ? byRow(S.savings.items, row) : null;
+        openModal({
           title: it ? "Edit savings" : "Add savings",
       fields: [{ k: "desc", label: "Description", value: it ? it.desc : "", req: true, ph: "e.g. 1st cut off of Nov" }, amtField(it ? it.amount : "")],
       // Sends the name you tapped so the server can refuse if that row changed on another device
