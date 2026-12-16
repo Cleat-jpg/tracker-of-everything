@@ -410,7 +410,8 @@ function renderBudget() {
   <div class="card">
     <div class="addbar tk-hd" style="margin-bottom:12px;">
       <h2 style="margin:0;">Plan</h2>
-      <div class="tk-r">
+      <div class="tk-r" style="flex-wrap:wrap; justify-content:flex-end;">
+        <button class="btn ghost" data-a="bud-defaults" style="padding:8px 14px;">Add default budgets</button>
         <button class="btn ghost" data-a="bud-reset" style="padding:8px 14px;" ${items.length || used.entries.length ? "" : "disabled"}>Reset</button>
         <button class="btn" data-a="bud-add" style="padding:8px 16px;">Add item</button>
       </div>
@@ -510,7 +511,42 @@ async function resetPlan(clearSpends) {
     if (still && still.desc === it.desc) throw new Error("Couldn’t remove " + it.desc + ". Refresh and try again.");
   }
 }
-
+/* ---------- default budgets ---------- */
+// Adds the four standard items. Items already in the plan (same name, any capitalization) are left exactly as they are.
+const DEFAULT_BUDGETS = [["TRANSPORTATION", 1000], ["FOOD", 2000], ["DATE", 2500], ["ALLOWANCE", 3000]];
+const missingDefaults = () => {
+  const have = new Set((S.budget.items || []).map((it) => String(it.desc).trim().toUpperCase()));
+  return DEFAULT_BUDGETS.filter(([n]) => !have.has(n));
+};
+function addDefaultBudgets() {
+  const items = S.budget.items || [], todo = missingDefaults();
+  if (!todo.length) return toast("All four default budgets are already in the plan.");
+  if (items.length + todo.length > 29) return toast("The plan only has room for 29 items, so the defaults can’t be added. Remove some items first.");
+  const list = (arr) => arr.map(([n, a]) => n + " " + peso(a)).join(", ");
+  const kept = DEFAULT_BUDGETS.filter((d) => !todo.includes(d)).map(([n]) => {
+    const it = items.find((x) => String(x.desc).trim().toUpperCase() === n);
+    return n + " (" + peso(it.amount) + ")";
+  });
+  openModal({
+    title: "Add default budgets",
+    note: "Will add: " + list(todo) + "." + (kept.length ? " Already in the plan, left as they are: " + kept.join(", ") + "." : "") + " Nothing is removed.",
+    fields: [],
+    ok: "Add " + plural(todo.length, "item"),
+    save: async () => {
+      const added = [];
+      try {
+        for (const [n, a] of missingDefaults()) { // checked again here, so a second try never adds a duplicate
+          S.budget = await run("saveBudget", null, n, a, "Added default budget " + n + " (" + peso(a) + ")");
+          added.push(n);
+        }
+      } catch (e) {
+        render();
+        throw new Error((added.length ? "Added " + added.join(", ") + " but then stopped: " : "") + errMsg(e, "Couldn’t add the default budgets.") + " Close this and tap the button again to add the rest.");
+      }
+      toast(added.length ? "Added " + plural(added.length, "default budget") + "." : "Nothing to add.");
+    }
+  });
+}
 /* ---------- savings ---------- */
 function repayCard(r) {
   if (!r) return '<div class="card"><h2>For repayment</h2><div class="empty" style="padding:12px 0">Repay tracker isn’t connected yet.</div></div>';
@@ -731,6 +767,7 @@ const ACTIONS = {
     save: async (v) => { S.budget = await run("saveBudgetHeader", v.date, v.me); }
   }),
   "bud-history": () => openHistory(),
+  "bud-defaults": () => addDefaultBudgets(),
   "bud-reset": () => {
     const items = S.budget.items || [], used = usedOf(S.budget);
     if (!items.length && !used.entries.length) return toast("The plan is already empty.");
